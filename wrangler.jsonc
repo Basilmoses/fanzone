@@ -3,7 +3,9 @@
   "name": "fanzone",
   "main": ".svelte-kit/cloudflare/_worker.js",
   "compatibility_date": "2026-11-17",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
   "assets": {
     "directory": ".svelte-kit/cloudflare",
     "binding": "ASSETS"
@@ -15,5 +17,6 @@
       "database_id": "52ff70f1-2d2b-4bec-8e64-160da5781f4b",
       "migrations_dir": "migrations"
     }
-  ]
+  ],
+  "account_id": "1f5388541379567bbfe5e01dfb7bd324"
 }

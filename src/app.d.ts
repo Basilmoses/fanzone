@@ -3,6 +3,7 @@ declare global {
     id: string;
     displayName: string;
     email: string;
+    authProvider?: "email" | "telegram";
   };
 
   type FanZoneD1Result<T = unknown> = {

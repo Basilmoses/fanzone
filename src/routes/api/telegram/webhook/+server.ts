@@ -11,9 +11,7 @@ type TelegramUpdate = {
 export const POST: RequestHandler = async (event) => {
   const token = event.platform?.env?.TELEGRAM_BOT_TOKEN;
   const webhookSecret = event.platform?.env?.TELEGRAM_WEBHOOK_SECRET;
-  const appUrl = event.platform?.env?.PUBLIC_APP_URL;
-
-  if (!token || !webhookSecret || !appUrl) {
+  if (!token || !webhookSecret) {
     return json({ error: "Telegram bot is not configured." }, { status: 503 });
   }
 
@@ -34,12 +32,7 @@ export const POST: RequestHandler = async (event) => {
   const text = message?.text?.trim() ?? "";
   if (!Number.isSafeInteger(chatId) || !text.startsWith("/start")) return json({ ok: true });
 
-  let miniAppUrl: URL;
-  try {
-    miniAppUrl = new URL(appUrl);
-  } catch {
-    return json({ error: "Mini App URL is invalid." }, { status: 503 });
-  }
+  const miniAppUrl = new URL(event.url.origin);
   if (miniAppUrl.protocol !== "https:") return json({ error: "Mini App URL must use HTTPS." }, { status: 503 });
 
   const result = await fetch("https://api.telegram.org/bot" + token + "/sendMessage", {

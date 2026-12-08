@@ -17,7 +17,7 @@
     const response = await fetch("/api/auth/me");
     const data = await response.json();
     user = data.user;
-    if (!user && telegram?.initData) await signInWithTelegram();
+    if (telegram?.initData && user?.authProvider !== "telegram") await signInWithTelegram();
   });
 
   async function signInWithTelegram() {

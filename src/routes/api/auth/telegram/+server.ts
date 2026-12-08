@@ -58,7 +58,6 @@ async function validateInitData(initData: string, botToken: string): Promise<Tel
   if (authDate > now + 30 || now - authDate > MAX_AUTH_AGE_SECONDS) return null;
 
   fields.delete("hash");
-  fields.delete("signature");
   const checkString = [...fields.entries()]
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([key, value]) => key + "=" + value)

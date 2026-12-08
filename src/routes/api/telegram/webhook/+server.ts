@@ -30,7 +30,7 @@ export const POST: RequestHandler = async (event) => {
   const message = update?.message;
   const chatId = message?.chat?.id;
   const text = message?.text?.trim() ?? "";
-  if (!Number.isSafeInteger(chatId) || !text.startsWith("/start")) return json({ ok: true });
+  if (!Number.isSafeInteger(chatId) || !(text === "/start" || text.startsWith("/start ") || text === "/help")) return json({ ok: true });
 
   const miniAppUrl = new URL(event.url.origin);
   if (miniAppUrl.protocol !== "https:") return json({ error: "Mini App URL must use HTTPS." }, { status: 503 });

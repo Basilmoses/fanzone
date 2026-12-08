@@ -24,7 +24,7 @@
     telegram?.expand();
     try {
       user = (await (await fetch("/api/auth/me")).json()).user;
-      if (!user && telegram?.initData) {
+      if (telegram?.initData && user?.authProvider !== "telegram") {
         const response = await fetch("/api/auth/telegram", {
           method: "POST",
           headers: { "Content-Type": "application/json" },

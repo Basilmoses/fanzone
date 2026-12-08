@@ -24,6 +24,16 @@ declare global {
     batch<T = unknown>(statements: FanZoneD1Statement[]): Promise<FanZoneD1Result<T>[]>;
   }
 
+  interface Window {
+    Telegram?: {
+      WebApp?: {
+        initData: string;
+        ready(): void;
+        expand(): void;
+      };
+    };
+  }
+
   namespace App {
     interface Locals {
       user: FanZoneUser | null;

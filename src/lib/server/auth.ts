@@ -80,7 +80,8 @@ export async function currentUser(event: RequestEvent): Promise<FanZoneUser | nu
   const db = database(event.platform);
   const now = Math.floor(Date.now() / 1000);
   const user = await db.prepare(
-    "SELECT users.id, users.display_name AS displayName, users.email " +
+    "SELECT users.id, users.display_name AS displayName, users.email, " +
+    "CASE WHEN users.telegram_id IS NULL THEN 'email' ELSE 'telegram' END AS authProvider " +
     "FROM sessions JOIN users ON users.id = sessions.user_id " +
     "WHERE sessions.token_hash = ? AND sessions.expires_at > ?"
   ).bind(await digestHex(token), now).first<FanZoneUser>();

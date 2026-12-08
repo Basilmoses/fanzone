@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
-  type User = { id: string; displayName: string; email: string };
+  type User = { id: string; displayName: string; email: string; authProvider?: "email" | "telegram" };
   type Question = { id: string; category: string; question: string; options: string[] };
   type Entry = { id: string; displayName: string; score: number; totalQuestions: number };
   let user = $state<User | null>(null);
@@ -19,7 +19,22 @@
   const selected = $derived(current ? (answers[current.id] ?? null) : null);
 
   onMount(async () => {
-    try { user = (await (await fetch("/api/auth/me")).json()).user; } catch { user = null; }
+    const telegram = window.Telegram?.WebApp;
+    telegram?.ready();
+    telegram?.expand();
+    try {
+      user = (await (await fetch("/api/auth/me")).json()).user;
+      if (!user && telegram?.initData) {
+        const response = await fetch("/api/auth/telegram", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ initData: telegram.initData })
+        });
+        const data = await response.json();
+        if (response.ok) user = data.user;
+        else error = data.error ?? "Telegram sign-in could not be completed.";
+      }
+    } catch { user = null; }
   });
 
   async function start() {
@@ -95,7 +110,7 @@
     <main><div class="eyebrow">ALL-TIME STANDINGS</div><h1>Leaderboard</h1><div class="panel">{#each entries as row, i}<div class="rank"><b>#{i + 1}</b><span>{row.displayName}</span><strong>{row.score} pts</strong></div>{:else}<p class="muted">No saved scores yet.</p>{/each}</div></main>
   {:else if section === "profile"}
     <main><div class="eyebrow">PLAYER PROFILE</div><h1>{user ? "Welcome, " + user.displayName : "Your profile"}</h1>
-      {#if user}<div class="panel"><p>{user.email}</p><p class="muted">Your saved quiz history appears here.</p><button class="secondary" onclick={() => goto("/players/" + encodeURIComponent(user?.id ?? ""))}>View player profile</button><button class="secondary" onclick={signOut}>Sign out</button></div><h2>Recent quizzes</h2><div class="panel">{#each entries as row}<div class="rank"><span>{row.displayName ?? "Quiz"}</span><strong>{row.score}/{row.totalQuestions}</strong></div>{:else}<p class="muted">Complete a quiz to start your history.</p>{/each}</div>
+      {#if user}<div class="panel"><p>{user.authProvider === "telegram" ? "Connected with Telegram" : user.email}</p><p class="muted">Your saved quiz history appears here.</p><button class="secondary" onclick={() => goto("/players/" + encodeURIComponent(user?.id ?? ""))}>View player profile</button><button class="secondary" onclick={signOut}>Sign out</button></div><h2>Recent quizzes</h2><div class="panel">{#each entries as row}<div class="rank"><span>{row.displayName ?? "Quiz"}</span><strong>{row.score}/{row.totalQuestions}</strong></div>{:else}<p class="muted">Complete a quiz to start your history.</p>{/each}</div>
       {:else}<div class="panel"><p class="muted">Sign in to save your competition scores.</p><button class="primary" onclick={() => goto("/account")}>Create account or sign in</button></div>{/if}</main>
   {:else}
     <main class="hero"><div class="pill">⚽ FOOTBALL KNOWLEDGE. REAL COMPETITION.</div><h1>DON’T JUST WATCH FOOTBALL.<br/><em>PROVE YOU KNOW IT.</em></h1><p>Challenge your football knowledge, compete with fans and climb the leaderboard.</p><div class="actions"><button class="primary" onclick={start} disabled={busy}>Start a quick quiz <span>→</span></button><button class="secondary" onclick={leaderboard}>View leaderboard</button><button class="secondary" onclick={() => goto("/competitions")}>Competitions</button></div><div class="stats"><div><strong>10</strong><span>Questions per quiz</span></div><div><strong>15 min</strong><span>Quiz time limit</span></div><div><strong>1v1</strong><span>Head-to-head</span></div></div></main>

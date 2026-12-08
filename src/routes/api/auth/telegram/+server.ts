@@ -4,7 +4,7 @@ import { database } from "$lib/server/db";
 import type { RequestHandler } from "./$types";
 
 const encoder = new TextEncoder();
-const MAX_AUTH_AGE_SECONDS = 60 * 60 * 24;
+const MAX_AUTH_AGE_SECONDS = 60 * 10;
 
 type TelegramUser = {
   id: number;
@@ -113,6 +113,31 @@ export const POST: RequestHandler = async (event) => {
     let user = await db.prepare(
       "SELECT id, display_name AS displayName, email FROM users WHERE telegram_id = ?"
     ).bind(telegramId).first<{ id: string; displayName: string; email: string }>();
+
+    if (user && event.locals.user && user.id !== event.locals.user.id) {
+      return json({ error: "This Telegram account is linked to a different FanZone account. Sign out first." }, { status: 409 });
+    }
+
+    if (!user && event.locals.user) {
+      const username = typeof telegramUser.username === "string" ? telegramUser.username.slice(0, 64) : null;
+      const photoUrl = typeof telegramUser.photo_url === "string" && telegramUser.photo_url.length <= 2048
+        ? telegramUser.photo_url
+        : null;
+      try {
+        await db.prepare(
+          "UPDATE users SET telegram_id = ?, telegram_username = ?, telegram_photo_url = ?, display_name = ? " +
+          "WHERE id = ? AND telegram_id IS NULL"
+        ).bind(telegramId, username, photoUrl, displayNameFor(telegramUser), event.locals.user.id).run();
+      } catch {
+        return json({ error: "This Telegram account could not be linked. Sign out and try again." }, { status: 409 });
+      }
+      user = await db.prepare(
+        "SELECT id, display_name AS displayName, email FROM users WHERE telegram_id = ?"
+      ).bind(telegramId).first<{ id: string; displayName: string; email: string }>();
+      if (!user || user.id !== event.locals.user.id) {
+        return json({ error: "This Telegram account could not be linked to your FanZone account." }, { status: 409 });
+      }
+    }
 
     if (!user) {
       const id = crypto.randomUUID();

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
 
-  type PublicUser = { id: string; displayName: string; email: string };
+  type PublicUser = { id: string; displayName: string; email: string; authProvider?: "email" | "telegram" };
   let mode = $state<"register" | "login">("register");
   let user = $state<PublicUser | null>(null);
   let displayName = $state("");
@@ -11,10 +11,38 @@
   let busy = $state(false);
 
   onMount(async () => {
+    const telegram = window.Telegram?.WebApp;
+    telegram?.ready();
+    telegram?.expand();
     const response = await fetch("/api/auth/me");
     const data = await response.json();
     user = data.user;
+    if (telegram?.initData && user?.authProvider !== "telegram") await signInWithTelegram();
   });
+
+  async function signInWithTelegram() {
+    error = "";
+    const telegram = window.Telegram?.WebApp;
+    if (!telegram?.initData) {
+      error = "Open FanZone from the Telegram bot to use Telegram sign-in.";
+      return;
+    }
+    busy = true;
+    try {
+      const response = await fetch("/api/auth/telegram", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ initData: telegram.initData })
+      });
+      const data = await response.json();
+      if (!response.ok) error = data.error ?? "Telegram sign-in could not be completed.";
+      else user = data.user;
+    } catch {
+      error = "Connection failed. Please try again.";
+    } finally {
+      busy = false;
+    }
+  }
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -64,13 +92,14 @@
       <h1>Welcome, <em>{user.displayName}</em></h1>
       <div class="panel">
         <p>Your FanZone account is active.</p>
-        <p class="muted">{user.email}</p>
+        <p class="muted">{user.authProvider === "telegram" ? "Signed in with Telegram" : user.email}</p>
         <button class="primary" onclick={signOut}>Sign out</button>
       </div>
     {:else}
       <h1>{mode === "register" ? "Join the fans." : "Welcome back."}</h1>
       <p class="muted">Your display name appears in public competition rankings. Your email is not shown there.</p>
       <div class="panel">
+        <button class="telegram" type="button" onclick={signInWithTelegram} disabled={busy}>Continue with Telegram</button>
         <div class="tabs">
           <button class:active={mode === "register"} onclick={() => { mode = "register"; error = ""; }}>Create account</button>
           <button class:active={mode === "login"} onclick={() => { mode = "login"; error = ""; }}>Sign in</button>
@@ -106,7 +135,8 @@
   input:focus{outline:2px solid #c8f16977;border-color:#c8f169}
   .hint,.muted{color:#8f9c92;font-size:12px}
   .error{color:#ff9898;font-size:13px}
-  .primary:disabled{opacity:.65;cursor:wait}
+  .primary:disabled,.telegram:disabled{opacity:.65;cursor:wait}
+  .telegram{width:100%;border:1px solid #ffffff28;border-radius:7px;padding:13px;background:#17231b;color:#c8f169;font:inherit;font-weight:700;margin-bottom:18px}
   .back{margin-top:20px}
   @media(max-width:600px){main{padding:40px 0}.panel{padding:18px}}
 </style>

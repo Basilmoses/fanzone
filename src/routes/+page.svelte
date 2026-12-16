@@ -22,12 +22,12 @@
     try { user = (await (await fetch("/api/auth/me")).json()).user; } catch { user = null; }
   });
 
-  async function start() {
+  async function start(pack?: "nigeria") {
     error = "";
     if (!user) { await goto("/account"); return; }
     busy = true;
     try {
-      const response = await fetch("/api/quizzes/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "quick" }) });
+      const response = await fetch("/api/quizzes/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "quick", ...(pack ? { pack } : {}) }) });
       const data = await response.json();
       if (!response.ok) { error = data.error ?? "Could not start the quiz."; return; }
       attemptId = data.attempt.id;
@@ -99,7 +99,7 @@
       {:else}<div class="panel"><p class="muted">Sign in to save your competition scores.</p><button class="primary" onclick={() => goto("/account")}>Create account or sign in</button></div>{/if}</main>
   {:else}
     <main class="hero"><div class="pill">⚽ FOOTBALL KNOWLEDGE. REAL COMPETITION.</div><h1>DON’T JUST WATCH FOOTBALL.<br/><em>PROVE YOU KNOW IT.</em></h1><p>Challenge your football knowledge, compete with fans and climb the leaderboard.</p><div class="actions"><button class="primary" onclick={start} disabled={busy}>Start a quick quiz <span>→</span></button><button class="secondary" onclick={leaderboard}>View leaderboard</button><button class="secondary" onclick={() => goto("/competitions")}>Competitions</button></div><div class="stats"><div><strong>10</strong><span>Questions per quiz</span></div><div><strong>15 min</strong><span>Quiz time limit</span></div><div><strong>1v1</strong><span>Head-to-head</span></div></div></main>
-    <section class="features"><article><div>⚡</div><h3>Quick Quiz</h3><p>Test your knowledge in a fast-paced round.</p><button class="secondary" onclick={start}>Play now</button></article><article><div>🤝</div><h3>Head-to-Head</h3><p>Challenge another fan and settle the score.</p><button class="secondary" onclick={() => goto("/competitions")}>Create challenge</button></article><article><div>🏆</div><h3>Daily Tournament</h3><p>Compete daily and rise through the ranks.</p><button class="secondary" onclick={() => goto("/competitions")}>View tournament</button></article></section>
+    <section class="features"><article><div>⚡</div><h3>Quick Quiz</h3><p>Test your knowledge in a fast-paced round.</p><button class="secondary" onclick={() => start()}>Play now</button></article><article><div>🤝</div><h3>Head-to-Head</h3><p>Challenge another fan and settle the score.</p><button class="secondary" onclick={() => goto("/competitions")}>Create challenge</button></article><article><div>🏆</div><h3>Daily Tournament</h3><p>Compete daily and rise through the ranks.</p><button class="secondary" onclick={() => goto("/competitions")}>View tournament</button></article><article class="nigeria-pack"><div>🇳🇬</div><span class="pack-label">FEATURED PREMIUM PACK · FREE PREVIEW</span><h3>Nigeria: The Beautiful Game</h3><p>Super Eagles moments, Nigerian clubs and football history. Open to fans everywhere.</p><button class="primary" onclick={() => start("nigeria")}>Play Nigeria pack</button></article></section>
   {/if}
   {#if error && section !== "play"}<p class="error page-error" role="alert">{error}</p>{/if}
   <footer>FANZONE <span>·</span> Built for fans who know the game. <small>Wallet · Coming soon — FanZone does not accept deposits or make payouts yet.</small></footer>
@@ -109,6 +109,9 @@
   .error{color:#ff9898;font-size:13px}.page-error{max-width:760px;margin:0 auto 20px}.next{margin-top:12px}
   .muted{color:#8f9c92;font-size:12px;line-height:1.6}
   .features article{display:flex;flex-direction:column;align-items:flex-start}.features article button{margin-top:auto}
+  .nigeria-pack{background:linear-gradient(145deg,#1c3023,#111915 70%);border-color:#c8f16966!important;position:relative;overflow:hidden}
+  .pack-label{color:#c8f169;font-size:9px;letter-spacing:1px;font-weight:800;margin-top:8px}
+  .nigeria-pack h3{font-size:19px}
   button:disabled{opacity:.65;cursor:wait}
   @media(max-width:950px){nav{gap:7px}nav button{font-size:11px;padding:6px 3px}}
   @media(max-width:700px){.account{margin-left:auto}}

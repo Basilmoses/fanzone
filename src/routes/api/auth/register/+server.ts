@@ -1,5 +1,5 @@
 import { json } from "@sveltejs/kit";
-import { allowAuthAttempt, createSession, hashPassword, normaliseEmail } from "$lib/server/auth";
+import { allowAuthAttempt, authRetryAfter, createSession, hashPassword, normaliseEmail } from "$lib/server/auth";
 import { database } from "$lib/server/db";
 import type { RequestHandler } from "./$types";
 
@@ -27,7 +27,11 @@ export const POST: RequestHandler = async (event) => {
   try {
     const db = database(event.platform);
     if (!(await allowAuthAttempt(event, email))) {
-      return json({ error: "Too many account attempts. Try again in 15 minutes." }, { status: 429 });
+      const retryAfter = await authRetryAfter(event, email);
+      return json({ error: "Too many account attempts. Please wait before trying again." }, {
+        status: 429,
+        headers: { "Retry-After": String(retryAfter) }
+      });
     }
     const id = crypto.randomUUID();
     const passwordHash = await hashPassword(password);
@@ -36,8 +40,11 @@ export const POST: RequestHandler = async (event) => {
       await db.prepare(
         "INSERT INTO users (id, display_name, email, password_hash, created_at) VALUES (?, ?, ?, ?, ?)"
       ).bind(id, displayName, email, passwordHash, now).run();
-    } catch {
-      return json({ error: "An account with this email already exists." }, { status: 409 });
+    } catch (cause) {
+      if (cause instanceof Error && /UNIQUE constraint failed:\s*users\.email/i.test(cause.message)) {
+        return json({ error: "An account with this email already exists. Sign in instead." }, { status: 409 });
+      }
+      throw cause;
     }
     await createSession(event, id);
     return json({ user: { id, displayName, email } }, { status: 201 });

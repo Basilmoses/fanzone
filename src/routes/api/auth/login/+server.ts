@@ -1,5 +1,5 @@
 import { json } from "@sveltejs/kit";
-import { allowAuthAttempt, createSession, normaliseEmail, verifyPassword } from "$lib/server/auth";
+import { allowAuthAttempt, authRetryAfter, clearAuthAttempts, createSession, normaliseEmail, verifyPassword } from "$lib/server/auth";
 import { database } from "$lib/server/db";
 import type { RequestHandler } from "./$types";
 
@@ -19,13 +19,18 @@ export const POST: RequestHandler = async (event) => {
   try {
     const db = database(event.platform);
     if (!(await allowAuthAttempt(event, email))) {
-      return json({ error: "Too many sign-in attempts. Try again in 15 minutes." }, { status: 429 });
+      const retryAfter = await authRetryAfter(event, email);
+      return json({ error: "Too many sign-in attempts. Please wait before trying again." }, {
+        status: 429,
+        headers: { "Retry-After": String(retryAfter) }
+      });
     }
     const user = await db.prepare(
       "SELECT id, display_name AS displayName, email, password_hash AS passwordHash FROM users WHERE email = ?"
     ).bind(email).first<{ id: string; displayName: string; email: string; passwordHash: string }>();
     const valid = await verifyPassword(password, user?.passwordHash ?? "pbkdf2-sha256$210000$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
     if (!user || !valid) return json({ error: "Email or password is incorrect." }, { status: 401 });
+    await clearAuthAttempts(event, email);
     await createSession(event, user.id);
     return json({ user: { id: user.id, displayName: user.displayName, email: user.email } });
   } catch {

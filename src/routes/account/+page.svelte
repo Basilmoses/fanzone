@@ -28,7 +28,13 @@
       });
       const data = await response.json();
       if (!response.ok) {
-        error = data.error ?? "We couldn't complete that request.";
+        if (response.status === 429) {
+          const seconds = Number(response.headers.get("Retry-After")) || 900;
+          const minutes = Math.max(1, Math.ceil(seconds / 60));
+          error = `For your security, wait about ${minutes} minute${minutes === 1 ? "" : "s"} before trying again.`;
+        } else {
+          error = data.error ?? "We couldn't complete that request.";
+        }
       } else {
         user = data.user;
         password = "";
@@ -94,15 +100,15 @@
 
 <style>
   nav a,.back a{color:#c8f169;text-decoration:none;font-size:13px}
-  main{max-width:560px;margin:0 auto;min-height:70vh;padding:55px 0}
+  main{width:100%;max-width:560px;margin:0 auto;min-height:70vh;padding:55px 0}
   main h1{font:900 clamp(44px,8vw,70px)/.98 "Barlow Condensed";margin:18px 0}
   .panel{margin-top:25px}
   .tabs{display:flex;gap:10px;margin-bottom:22px;border-bottom:1px solid #ffffff18}
   .tabs button{border:0;background:transparent;color:#aab4ad;padding:10px 13px}
   .tabs button.active{color:#c8f169;border-bottom:2px solid #c8f169}
-  form{display:grid;gap:14px}
-  label{display:grid;gap:7px;color:#dce4dc;font-size:13px}
-  input{background:#080d0a;border:1px solid #ffffff28;border-radius:7px;padding:13px;color:#fff;font:inherit}
+  form{display:grid;gap:14px;min-width:0}
+  label{display:grid;gap:7px;color:#dce4dc;font-size:13px;min-width:0}
+  input{display:block;width:100%;min-width:0;background:#080d0a;border:1px solid #ffffff28;border-radius:7px;padding:13px;color:#fff;font:inherit}
   input:focus{outline:2px solid #c8f16977;border-color:#c8f169}
   .hint,.muted{color:#8f9c92;font-size:12px}
   .error{color:#ff9898;font-size:13px}

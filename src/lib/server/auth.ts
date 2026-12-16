@@ -57,12 +57,16 @@ export function normaliseEmail(value: string): string {
   return value.trim().toLowerCase();
 }
 
-export async function allowAuthAttempt(event: RequestEvent, email: string): Promise<boolean> {
-  const db = database(event.platform);
+async function authBucket(event: RequestEvent, email: string): Promise<string> {
   const ip = event.request.headers.get("CF-Connecting-IP")
     ?? event.request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
     ?? "unknown";
-  const bucket = await digestHex(ip + "\u0000" + email);
+  return digestHex(ip + "\u0000" + email);
+}
+
+export async function allowAuthAttempt(event: RequestEvent, email: string): Promise<boolean> {
+  const db = database(event.platform);
+  const bucket = await authBucket(event, email);
   const now = Math.floor(Date.now() / 1000);
   const row = await db.prepare(
     "INSERT INTO auth_rate_limits (bucket, window_started_at, attempts) VALUES (?, ?, 1) " +
@@ -72,6 +76,18 @@ export async function allowAuthAttempt(event: RequestEvent, email: string): Prom
     "RETURNING attempts"
   ).bind(bucket, now, now - 900, now - 900, now).first<{ attempts: number }>();
   return (row?.attempts ?? 1) <= 10;
+}
+
+export async function authRetryAfter(event: RequestEvent, email: string): Promise<number> {
+  const row = await database(event.platform).prepare(
+    "SELECT window_started_at AS windowStartedAt FROM auth_rate_limits WHERE bucket = ?"
+  ).bind(await authBucket(event, email)).first<{ windowStartedAt: number }>();
+  return Math.max(1, (row?.windowStartedAt ?? Math.floor(Date.now() / 1000)) + 900 - Math.floor(Date.now() / 1000));
+}
+
+export async function clearAuthAttempts(event: RequestEvent, email: string): Promise<void> {
+  await database(event.platform).prepare("DELETE FROM auth_rate_limits WHERE bucket = ?")
+    .bind(await authBucket(event, email)).run();
 }
 
 export async function currentUser(event: RequestEvent): Promise<FanZoneUser | null> {

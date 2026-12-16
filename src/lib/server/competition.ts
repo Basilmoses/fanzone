@@ -1,6 +1,7 @@
 import { database } from "./db";
 
 export type QuizMode = "quick" | "daily" | "head_to_head";
+export type QuizPack = "nigeria";
 type QuestionRow = { id: string; category: string; prompt: string; options_json: string; position: number };
 type PublicQuestion = { id: string; category: string; question: string; options: string[] };
 
@@ -31,10 +32,12 @@ export async function startQuizAttempt(
   db: FanZoneD1Database,
   userId: string,
   mode: QuizMode,
-  competitionId?: string
+  competitionId?: string,
+  pack?: QuizPack
 ) {
   let competition: { id: string; type: string; status: string; ends_at: number; created_by: string | null; opponent_user_id: string | null } | null = null;
   if (mode === "quick" && competitionId) throw new Error("Quick quizzes cannot be linked to a competition.");
+  if (pack && mode !== "quick") throw new Error("Featured packs are available as quick quizzes.");
   if (mode !== "quick") {
     if (!competitionId) throw new Error("Choose a competition first.");
     competition = await db.prepare(
@@ -89,12 +92,17 @@ export async function startQuizAttempt(
     const byId = new Map(rows.results.map((row) => [row.id, row]));
     selectedQuestions = ids.map((id) => byId.get(id)).filter((row): row is Omit<QuestionRow, "position"> => Boolean(row));
   } else {
-    const pool = await db.prepare(
-      "SELECT id, category, prompt, options_json FROM questions WHERE active = 1 ORDER BY random() LIMIT 10"
-    ).all<Omit<QuestionRow, "position">>();
+    const query = "SELECT id, category, prompt, options_json FROM questions WHERE active = 1" +
+      (pack === "nigeria" ? " AND category = ?" : "") +
+      " ORDER BY random() LIMIT 10";
+    const pool = pack === "nigeria"
+      ? await db.prepare(query).bind("Nigeria Pack").all<Omit<QuestionRow, "position">>()
+      : await db.prepare(query).all<Omit<QuestionRow, "position">>();
     selectedQuestions = pool.results;
   }
-  if (selectedQuestions.length !== 10) throw new Error("The quiz question bank is not ready.");
+  if (selectedQuestions.length !== 10) {
+    throw new Error(pack === "nigeria" ? "The Nigeria Pack is being prepared. Please try again later." : "The quiz question bank is not ready.");
+  }
   const attemptId = crypto.randomUUID();
   const expiry = Math.min(dbNow + 900, competition?.ends_at ?? dbNow + 900);
   const statements: FanZoneD1Statement[] = [

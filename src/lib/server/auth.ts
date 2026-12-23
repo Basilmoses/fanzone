@@ -1,9 +1,11 @@
 import type { RequestEvent } from "@sveltejs/kit";
 import { database } from "./db";
+import { scrypt } from "node:crypto";
+import { pbkdf2Async } from "@noble/hashes/pbkdf2";
+import { sha256 } from "@noble/hashes/sha256";
 
 const SESSION_COOKIE = "fz_session";
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
-const PASSWORD_ITERATIONS = 210_000;
 const encoder = new TextEncoder();
 
 function base64Url(bytes: Uint8Array): string {
@@ -23,46 +25,72 @@ async function digestHex(value: string): Promise<string> {
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-export async function hashPassword(password: string): Promise<string> {
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
-  const result = new Uint8Array(await crypto.subtle.deriveBits(
-    { name: "PBKDF2", hash: "SHA-256", salt: salt.buffer as ArrayBuffer, iterations: PASSWORD_ITERATIONS },
-    key,
-    256
-  ));
-  return "pbkdf2-sha256$" + PASSWORD_ITERATIONS + "$" + base64Url(salt) + "$" + base64Url(result);
+const SCRYPT_OPTIONS = { N: 16384, r: 8, p: 5, maxmem: 64 * 1024 * 1024 };
+const DUMMY_PASSWORD_HASH = "scrypt-v1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+
+function deriveScrypt(password: string, salt: Uint8Array): Promise<Uint8Array> {
+  return new Promise((resolve, reject) => {
+    scrypt(password, salt, 32, SCRYPT_OPTIONS, (error, key) => {
+      if (error) reject(error);
+      else resolve(new Uint8Array(key));
+    });
+  });
 }
 
-export async function verifyPassword(password: string, stored: string): Promise<boolean> {
-  const [algorithm, rawIterations, rawSalt, rawHash] = stored.split("$");
-  const iterations = Number(rawIterations);
-  if (algorithm !== "pbkdf2-sha256" || !rawSalt || !rawHash || !Number.isInteger(iterations) || iterations < 100_000 || iterations > 600_000) {
-    return false;
-  }
-  const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
-  const candidate = new Uint8Array(await crypto.subtle.deriveBits(
-    { name: "PBKDF2", hash: "SHA-256", salt: fromBase64Url(rawSalt).buffer as ArrayBuffer, iterations },
-    key,
-    256
-  ));
-  const expected = fromBase64Url(rawHash);
+export async function hashPassword(password: string): Promise<string> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const result = await deriveScrypt(password, salt);
+  return "scrypt-v1$" + base64Url(salt) + "$" + base64Url(result);
+}
+
+function equalBytes(candidate: Uint8Array, expected: Uint8Array): boolean {
   if (candidate.length !== expected.length) return false;
   let difference = 0;
   for (let index = 0; index < candidate.length; index += 1) difference |= candidate[index] ^ expected[index];
   return difference === 0;
 }
 
+export async function verifyPassword(password: string, stored: string): Promise<boolean> {
+  try {
+    const parts = stored.split("$");
+    if (parts[0] === "scrypt-v1" && parts.length === 3) {
+      const salt = fromBase64Url(parts[1]);
+      const expected = fromBase64Url(parts[2]);
+      if (salt.length !== 16 || expected.length !== 32) return false;
+      return equalBytes(await deriveScrypt(password, salt), expected);
+    }
+    // Preserve access to accounts created with the original PBKDF2 format.
+    if (parts[0] === "pbkdf2-sha256" && parts.length === 4) {
+      const iterations = Number(parts[1]);
+      const salt = fromBase64Url(parts[2]);
+      const expected = fromBase64Url(parts[3]);
+      if (!Number.isInteger(iterations) || iterations < 100000 || iterations > 600000 ||
+          salt.length !== 16 || expected.length !== 32) return false;
+      const candidate = await pbkdf2Async(sha256, encoder.encode(password), salt, { c: iterations, dkLen: 32 });
+      return equalBytes(candidate, expected);
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export function dummyPasswordHash(): string { return DUMMY_PASSWORD_HASH; }
+
 export function normaliseEmail(value: string): string {
   return value.trim().toLowerCase();
 }
 
-export async function allowAuthAttempt(event: RequestEvent, email: string): Promise<boolean> {
-  const db = database(event.platform);
+async function authBucket(event: RequestEvent, email: string): Promise<string> {
   const ip = event.request.headers.get("CF-Connecting-IP")
     ?? event.request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
     ?? "unknown";
-  const bucket = await digestHex(ip + "\u0000" + email);
+  return digestHex(ip + "\u0000" + email);
+}
+
+export async function allowAuthAttempt(event: RequestEvent, email: string): Promise<boolean> {
+  const db = database(event.platform);
+  const bucket = await authBucket(event, email);
   const now = Math.floor(Date.now() / 1000);
   const row = await db.prepare(
     "INSERT INTO auth_rate_limits (bucket, window_started_at, attempts) VALUES (?, ?, 1) " +
@@ -72,6 +100,18 @@ export async function allowAuthAttempt(event: RequestEvent, email: string): Prom
     "RETURNING attempts"
   ).bind(bucket, now, now - 900, now - 900, now).first<{ attempts: number }>();
   return (row?.attempts ?? 1) <= 10;
+}
+
+export async function authRetryAfter(event: RequestEvent, email: string): Promise<number> {
+  const row = await database(event.platform).prepare(
+    "SELECT window_started_at AS windowStartedAt FROM auth_rate_limits WHERE bucket = ?"
+  ).bind(await authBucket(event, email)).first<{ windowStartedAt: number }>();
+  return Math.max(1, (row?.windowStartedAt ?? Math.floor(Date.now() / 1000)) + 900 - Math.floor(Date.now() / 1000));
+}
+
+export async function clearAuthAttempts(event: RequestEvent, email: string): Promise<void> {
+  await database(event.platform).prepare("DELETE FROM auth_rate_limits WHERE bucket = ?")
+    .bind(await authBucket(event, email)).run();
 }
 
 export async function currentUser(event: RequestEvent): Promise<FanZoneUser | null> {

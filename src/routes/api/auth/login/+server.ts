@@ -1,5 +1,5 @@
 import { json } from "@sveltejs/kit";
-import { allowAuthAttempt, authRetryAfter, clearAuthAttempts, createSession, normaliseEmail, verifyPassword } from "$lib/server/auth";
+import { allowAuthAttempt, authRetryAfter, clearAuthAttempts, createSession, dummyPasswordHash, normaliseEmail, verifyPassword } from "$lib/server/auth";
 import { database } from "$lib/server/db";
 import type { RequestHandler } from "./$types";
 
@@ -28,7 +28,7 @@ export const POST: RequestHandler = async (event) => {
     const user = await db.prepare(
       "SELECT id, display_name AS displayName, email, password_hash AS passwordHash FROM users WHERE email = ?"
     ).bind(email).first<{ id: string; displayName: string; email: string; passwordHash: string }>();
-    const valid = await verifyPassword(password, user?.passwordHash ?? "pbkdf2-sha256$210000$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+    const valid = await verifyPassword(password, user?.passwordHash ?? dummyPasswordHash());
     if (!user || !valid) return json({ error: "Email or password is incorrect." }, { status: 401 });
     await clearAuthAttempts(event, email);
     await createSession(event, user.id);

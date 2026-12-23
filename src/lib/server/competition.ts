@@ -1,4 +1,5 @@
 import { database } from "./db";
+import { ensureGlobalPack } from "./global-pack";
 
 export type QuizMode = "quick" | "daily" | "head_to_head";
 export type QuizPack = "global";
@@ -37,6 +38,7 @@ export async function startQuizAttempt(
 ) {
   let competition: { id: string; type: string; status: string; ends_at: number; created_by: string | null; opponent_user_id: string | null } | null = null;
   if (mode === "quick" && competitionId) throw new Error("Quick quizzes cannot be linked to a competition.");
+  if (pack === "global") await ensureGlobalPack(db);
   if (pack && mode !== "quick") throw new Error("Featured packs are available as quick quizzes.");
   if (mode !== "quick") {
     if (!competitionId) throw new Error("Choose a competition first.");

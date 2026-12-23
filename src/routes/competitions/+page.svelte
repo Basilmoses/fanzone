@@ -86,6 +86,27 @@
     finally { busy = false; }
   }
 
+  async function startGlobalPack() {
+    if (!user) { await goto("/account"); return; }
+    busy = true;
+    error = "";
+    try {
+      const response = await fetch("/api/quizzes/start", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "quick", pack: "global" })
+      });
+      const data = await response.json();
+      if (!response.ok) { error = data.error ?? "Could not start the Global pack."; return; }
+      competition = null;
+      questions = data.attempt.questions;
+      attemptId = data.attempt.id;
+      answers = {};
+      index = 0;
+      finished = false;
+    } catch { error = "Could not start the Global pack."; }
+    finally { busy = false; }
+  }
+
   async function createChallenge() {
     if (!user) { await goto("/account"); return; }
     error = "";
@@ -132,6 +153,7 @@
   {:else}
     <main>
       <div class="eyebrow">COMPETE WITH FANS</div><h1>Competitions</h1>
+      <section class="panel global-pack"><div class="pack-label">FEATURED PREMIUM PACK · FREE PREVIEW</div><h2>🌍 Global Football Challenge</h2><p class="muted">International tournaments, legendary clubs and football history from around the world.</p><button class="primary" onclick={startGlobalPack} disabled={busy}>Play Global pack</button></section>
       <section class="panel daily"><h2>Daily FanZone Challenge</h2><p class="muted">Answer ten server-selected questions. The leaderboard ranks score first, then completion time. Each player gets one entry per day.</p>
         {#if daily}<p class="muted">{daily.date} · UTC day</p>{/if}
         {#if dailyEntry?.status === "completed"}<p>Your saved score today: <strong>{dailyEntry.score}/10</strong></p>
@@ -157,7 +179,9 @@
   nav a{color:#c8f169;text-decoration:none;font-size:13px}.user{color:#dce4dc;font-size:13px}
   main{max-width:760px;margin:0 auto;min-height:65vh;padding-bottom:50px}main h1{font-size:56px}
   .panel{margin:20px 0}.panel h2{margin-top:0}.muted{color:#8f9c92;font-size:12px;line-height:1.6}
-  .daily{border-color:#c8f16955}.next{margin-top:12px}.error{color:#ff9898;font-size:13px}.notice{color:#c8f169}
+  .daily{border-color:#c8f16955}.next{margin-top:12px}
+  .global-pack{background:linear-gradient(140deg,#1b3022,#111915);border-color:#c8f16966}
+  .pack-label{color:#c8f169;font-size:9px;letter-spacing:1px;font-weight:800;margin-bottom:10px}.error{color:#ff9898;font-size:13px}.notice{color:#c8f169}
   .code{font:700 16px monospace;letter-spacing:2px}.rank{gap:12px;flex-wrap:wrap}
   form{display:flex;align-items:end;gap:12px;margin-top:18px}label{display:grid;gap:7px;color:#dce4dc;font-size:13px;flex:1}
   input{background:#080d0a;border:1px solid #ffffff28;border-radius:7px;padding:13px;color:#fff;font:inherit;min-width:0}
